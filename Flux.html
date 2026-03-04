@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Flux UAE">
+    <meta name="description" content="UAE Personal Finance Tracker">
+    <title>Flux UAE</title>
+    
+    <!-- Inline critical CSS to prevent blank screen -->
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { 
+            width: 100%; 
+            height: 100%; 
+            background: #0f172a; 
+            color: #e2e8f0; 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overscroll-behavior: none;
+            -webkit-font-smoothing: antialiased;
+        }
+        #app { 
+            width: 100%; 
+            min-height: 100%; 
+            background: #0f172a;
+            display: none; 
+        }
+        #app.loaded { display: block; }
+        .loading { 
+            position: fixed; 
+            inset: 0; 
+            background: #0f172a; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            z-index: 9999;
+        }
+        .loading.hidden { display: none; }
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #1e293b;
+            border-top-color: #22c55e;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.1);
+            border-radius: 16px;
+        }
+        .uae-gradient {
+            background: linear-gradient(135deg, #ef4444 0%, #22c55e 50%, #000000 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-top: 1px solid rgba(148, 163, 184, 0.1);
+            z-index: 50;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .fab {
+            position: fixed;
+            bottom: calc(80px + env(safe-area-inset-bottom));
+            right: 20px;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ef4444 0%, #22c55e 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 20px rgba(34, 197, 94, 0.4);
+            z-index: 40;
+            border: none;
+            color: white;
+        }
+        .modal {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(8px);
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+        .modal.active { opacity: 1; visibility: visible; }
+        .modal-content {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #1e293b;
+            border-radius: 24px 24px 0 0;
+            padding: 24px;
+            padding-bottom: calc(24px + env(safe-area-inset-bottom));
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .modal.active .modal-content { transform: translateY(0); }
+        .btn-primary {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+            border: none;
+            border-radius: 12px;
+            color: white;
+            font-size: 16px;
+            font-weight: 600;
+            margin-top: 16px;
+        }
+        .btn-secondary {
+            width: 100%;
+            padding: 16px;
+            background: #334155;
+            border: none;
+            border-radius: 12px;
+            color: white;
+            font-size: 16px;
+            margin-top: 8px;
+        }
+        input, select {
+            width: 100%;
+            padding: 12px 16px;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            color: white;
+            font-size: 16px;
+            margin-bottom: 12px;
+        }
+        .transaction-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px;
+            background: rgba(30, 41, 59, 0.5);
+            border-radius: 12px;
+            margin-bottom: 8px;
+        }
+        .stat-card {
+            min-width: 140px;
+            padding: 16px;
+            background: rgba(30, 41, 59, 0.7);
+            border-radius: 16px;
+            border: 1px solid rgba(148, 163, 184, 0.1);
+        }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body>
+
+    <!-- Loading Screen -->
+    <div id="loading" class="loading">
+        <div class="spinner"></div>
+    </div>
+
+    <!-- Main App -->
+    <div id="app">
+        <!-- Header -->
+        <header style="padding: 16px; padding-top: calc(16px + env(safe-area-inset-top)); display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <h1 style="font-size: 24px; font-weight: bold;" class="uae-gradient">Flux UAE</h1>
+                <p style="font-size: 12px; color: #94a3b8;">Personal Finance Tracker</p>
+            </div>
+            <button onclick="showImportOptions()" style="padding: 8px 16px; background: #1e293b; border-radius: 8px; border: none; color: white; font-size: 14px;">
+                Import
+            </button>
+        </header>
+
+        <!-- Stats Scroll -->
+        <div style="display: flex; gap: 12px; overflow-x: auto; padding: 0 16px 16px;" class="hide-scrollbar">
+            <div class="stat-card">
+                <p style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Balance</p>
+                <p style="font-size: 18px; font-weight: bold; color: #34d399;" id="totalBalance">AED 0</p>
+            </div>
+            <div class="stat-card">
+                <p style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Salary</p>
+                <p style="font-size: 18px; font-weight: bold; color: #60a5fa;" id="salaryIncome">AED 0</p>
+            </div>
+            <div class="stat-card">
+                <p style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Rental</p>
+                <p style="font-size: 18px; font-weight: bold; color: #a78bfa;" id="rentalIncome">AED 0</p>
+            </div>
+            <div class="stat-card">
+                <p style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Spent</p>
+                <p style="font-size: 18px; font-weight: bold; color: #f87171;" id="monthlySpending">AED 0</p>
+            </div>
+        </div>
+
+        <!-- Smart Allocation -->
+        <div style="padding: 0 16px 16px;">
+            <div class="glass-panel" style="padding: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                    <div>
+                        <h3 style="font-size: 16px; font-weight: 600;">Smart Allocation</h3>
+                        <p style="font-size: 11px; color: #94a3b8;">Auto-distribute income</p>
+                    </div>
+                    <button onclick="applyAllocation()" style="padding: 8px 16px; background: linear-gradient(135deg, #22c55e 0%, #3b82f6 100%); border: none; border-radius: 8px; color: white; font-size: 13px; font-weight: 500;">
+                        Apply Now
+                    </button>
+                </div>
+                
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px; background: rgba(6, 78, 59, 0.3); border-radius: 10px;">
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <span style="font-size: 20px;">🏠</span>
+                            <div>
+                                <p style="font-size: 13px; font-weight: 500;">Property Fund</p>
+                                <p style="font-size: 10px; color: #94a3b8;">50% salary + 80% rental</p>
+                            </div>
+                        </div>
+                        <p style="font-size: 14px; font-weight: bold; color: #34d399;" id="propertyFundAvailable">AED 0</p>
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px; background: rgba(30, 58, 138, 0.3); border-radius: 10px;">
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <span style="font-size: 20px;">📈</span>
+                            <div>
+                                <p style="font-size: 13px; font-weight: 500;">Stocks</p>
+                                <p style="font-size: 10px; color: #94a3b8;">20% of rental</p>
+                            </div>
+                        </div>
+                        <p style="font-size: 14px; font-weight: bold; color: #60a5fa;" id="stockFundAvailable">AED 0</p>
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px; background: rgba(120, 53, 15, 0.3); border-radius: 10px;">
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <span style="font-size: 20px;">🚨</span>
+                            <div>
+                                <p style="font-size: 13px; font-weight: 500;">Emergency</p>
+                                <p style="font-size: 10px; color: #94a3b8;">50% of salary remainder</p>
+                            </div>
+                        </div>
+                        <p style="font-size: 14px; font-weight: bold; color: #fbbf24;" id="emergencyFundAvailable">AED 0</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Goals -->
+        <div style="padding: 0 16px 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                <h3 style="font-size: 16px; font-weight: 600;">Savings Goals</h3>
+                <button onclick="openGoalsModal()" style="font-size: 13px; color: #60a5fa; background: none; border: none;">View All</button>
+            </div>
+            <div id="miniGoals" style="display: flex; flex-direction: column; gap: 10px;"></div>
+        </div>
+
+        <!-- Recent Transactions -->
+        <div style="padding: 0 16px 100px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                <h3 style="font-size: 16px; font-weight: 600;">Recent</h3>
+                <button onclick="openTransactionsModal()" style="font-size: 13px; color: #60a5fa; background: none; border: none;">View All</button>
+            </div>
+            <div id="recentTransactions"></div>
+        </div>
+
+        <!-- FAB -->
+        <button class="fab" onclick="openAddModal()">
+            <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+            </svg>
+        </button>
+
+        <!-- Bottom Nav -->
+        <nav class="bottom-nav">
+            <div style="display: flex; justify-content: space-around; padding: 12px 0;">
+                <button onclick="showTab('home')" style="background: none; border: none; color: #60a5fa; display: flex; flex-direction: column; align-items: center; gap: 4px;">
+                    <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                    <span style="font-size: 11px;">Home</span>
+                </button>
+                <button onclick="openTransactionsModal()" style="background: none; border: none; color: #94a3b8; display: flex; flex-direction: column; align-items: center; gap: 4px;">
+                    <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                    <span style="font-size: 11px;">History</span>
+                </button>
+                <button onclick="openGoalsModal()" style="background: none; border: none; color: #94a3b8; display: flex; flex-direction: column; align-items: center; gap: 4px;">
+                    <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    <span style="font-size: 11px;">Goals</span>
+                </button>
+                <button onclick="openSettingsModal()" style="background: none; border: none; color: #94a3b8; display: flex; flex-direction: column; align-items: center; gap: 4px;">
+                    <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    <span style="font-size: 11px;">Settings</span>
+                </button>
+            </div>
+        </nav>
+    </div>
+
+    <!-- Add Transaction Modal -->
+    <div id="addModal" class="modal">
+        <div class="modal-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h2 style="font-size: 20px; font-weight: bold;">Add Transaction</h2>
+                <button onclick="closeModal('addModal')" style="background: none; border: none; color: #94a3b8;">
+                    <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <form onsubmit="saveTransaction(event)">
+                <div style="margin-bottom: 16px;">
+                    <label style="display: block; font-size: 13px; color: #94a3b8; margin-bottom: 6px;">Amount (AED)</label>
+                    <input type="number" id="transAmount" step="0.01" required placeholder="0.00" style="font-size: 24px; font-weight: bold; text-align: center;">
+                    <div style="display: flex; gap: 8px; margin-top: 8px;">
+                        <button type="button" onclick="setAmountType('income')" id="btnIncome" style="flex: 1; padding: 10px; background: #1e293b; border: none; border-radius: 8px; color: #94a3b8; font-size: 13px;">Income</button>
+                        <button type="button" onclick="setAmountType('expense')" id="btnExpense" style="flex: 1; padding: 10px; background: #dc2626; border: none; border-radius: 8px; color: white; font-size: 13px;">Expense</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label style="display: block; font-size: 13px; color: #94a3b8; margin-bottom: 6px;">Description</label>
+                    <input type="text" id="transDesc" required placeholder="e.g., Lulu Hypermarket">
+                </div>
+
+                <div>
+                    <label style="display: block; font-size: 13px; color: #94a3b8; margin-bottom: 6px;">Category</label>
+                    <select id="transCategory">
+                        <option value="Food & Dining">Food & Dining</option>
+                        <option value="Transportation">Transportation</option>
+                        <option value="Shopping">Shopping</option>
+                        <option value="Entertainment">Entertainment</option>
+                        <option value="Housing">Housing</option>
+                        <option value="Utilities">Utilities</option>
+                        <option value="Health & Fitness">Health & Fitness</option>
+                        <option value="Salary Income">💼 Salary Income</option>
+                        <option value="Rental Income">🏠 Rental Income</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label style="display: block; font-size: 13px; color: #94a3b8; margin-bottom: 6px;">Date</label>
+                    <input type="date" id="transDate" required>
+                </div>
+
+                <button type="submit" class="btn-primary">Save Transaction</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Bank Statement Import Modal -->
+    <div id="importModal" class="modal">
+        <div class="modal-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h2 style="font-size: 20px; font-weight: bold;">Import Bank Statement</h2>
+                <button onclick="closeModal('importModal')" style="background: none; border: none; color: #94a3b8;">
+                    <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div style="margin-bottom: 16px;">
+                <p style="font-size: 13px; color: #94a3b8; margin-bottom: 12px; line-height: 1.5;">
+                    Paste your bank statement below. The app will automatically detect income and expenses.
+                </p>
+                
+                <div style="background: rgba(30, 41, 59, 0.5); padding: 12px; border-radius: 8px; margin-bottom: 12px;">
+                    <p style="font-size: 11px; color: #64748b; margin-bottom: 4px;">Supported formats:</p>
+                    <ul style="font-size: 11px; color: #94a3b8; padding-left: 16px; line-height: 1.6;">
+                        <li>Date, Description, Amount</li>
+                        <li>CSV from Emirates NBD, ADCB, FAB</li>
+                        <li>Copy-paste from mobile banking app</li>
+                    </ul>
+                </div>
+
+                <textarea id="bankStatement" rows="8" placeholder="15/03/2024, LULU HYPERMARKET, -250.00&#10;15/03/2024, SALARY TRANSFER, 25000.00&#10;16/03/2024, AIRBNB PAYOUT, 3200.00" 
+                          style="width: 100%; padding: 12px; background: #0f172a; border: 1px solid #334155; border-radius: 12px; color: white; font-family: monospace; font-size: 13px; resize: none;"></textarea>
+            </div>
+
+            <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+                <button onclick="detectBankFormat()" style="flex: 1; padding: 12px; background: #3b82f6; border: none; border-radius: 8px; color: white; font-size: 13px; font-weight: 500;">Auto-Detect</button>
+                <button onclick="loadSampleStatement()" style="flex: 1; padding: 12px; background: #1e293b; border: none; border-radius: 8px; color: #94a3b8; font-size: 13px;">Demo</button>
+            </div>
+
+            <div id="importPreview" style="display: none; max-height: 200px; overflow-y: auto; margin-bottom: 12px; background: rgba(6, 78, 59, 0.2); border-radius: 8px; padding: 12px;">
+                <p style="font-size: 12px; color: #34d399; font-weight: 600; margin-bottom: 8px;">Detected Transactions:</p>
+                <div id="previewList"></div>
+            </div>
+
+            <button onclick="processBankStatement()" class="btn-primary">Import Transactions</button>
+            <button onclick="closeModal('importModal')" class="btn-secondary">Cancel</button>
+        </div>
+    </div>
+
+    <!-- Import Options Modal -->
+    <div id="importOptionsModal" class="modal">
+        <div class="modal-content" style="max-height: 50vh;">
+            <h2 style="font-size: 18px; font-weight: bold; margin-bottom: 16px;">Import Data</h2>
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                <button onclick="closeModal('importOptionsModal'); openBankImport()" style="padding: 16px; background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); border: none; border-radius: 12px; color: white; text-align: left; display: flex; align-items: center; gap: 12px;">
+                    <span style="font-size: 24px;">🏦</span>
+                    <div>
+                        <p style="font-weight: 600;">Bank Statement</p>
+                        <p style="font-size: 12px; opacity: 0.9;">Paste CSV or text from your bank</p>
+                    </div>
+                </button>
+                
+                <button onclick="closeModal('importOptionsModal'); importBackup()" style="padding: 16px; background: #1e293b; border: none; border-radius: 12px; color: white; text-align: left; display: flex; align-items: center; gap: 12px;">
+                    <span style="font-size: 24px;">📁</span>
+                    <div>
+                        <p style="font-weight: 600;">Backup File</p>
+                        <p style="font-size: 12px; color: #94a3b8;">Restore from previous export</p>
+                    </div>
+                </button>
+            </div>
+            <button onclick="closeModal('importOptionsModal')" class="btn-secondary" style="margin-top: 12px;">Cancel</button>
+        </div>
+    </div>
+
+    <!-- All Transactions Modal -->
+    <div id="transactionsModal" class="modal">
+        <div class="modal-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <h2 style="font-size: 20px; font-weight: bold;">All Transactions</h2>
+                <button onclick="closeModal('transactionsModal')" style="background: none; border: none; color: #94a3b8;">
+                    <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            
+            <input type="text" id="searchTrans" placeholder="Search transactions..." onkeyup="renderAllTransactions()" 
+                   style="margin-bottom: 12px; font-size: 14px;">
+            
+            <div id="allTransactionsList" style="max-height: 60vh; overflow-y: auto;"></div>
+        </div>
+    </div>
+
+    <!-- Goals Modal -->
+    <div id="goalsModal" class="modal">
+        <div class="modal-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <h2 style="font-size: 20px; font-weight: bold;">Savings Goals</h2>
+                <button onclick="closeModal('goalsModal')" style="background: none; border: none; color: #94a3b8;">
+                    <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div id="detailedGoals" style="max-height: 70vh; overflow-y: auto;"></div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal">
+        <div class="modal-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <h2 style="font-size: 20px; font-weight: bold;">Settings</h2>
+                <button onclick="closeModal('settingsModal')" style="background: none; border: none; color: #94a3b8;">
+                    <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                <button onclick="exportData()" style="padding: 16px; background: #1e293b; border: none; border-radius: 12px; color: white; text-align: left; display: flex; align-items: center; gap: 12px;">
+                    <span style="font-size: 20px;">💾</span>
+                    <div>
+                        <p style="font-weight: 500;">Export Backup</p>
+                        <p style="font-size: 12px; color: #94a3b8;">Save your data to file</p>
+                    </div>
+                </button>
+                
+                <button onclick="resetAllData()" style="padding: 16px; background: rgba(220, 38, 38, 0.2); border: none; border-radius: 12px; color: #f87171; text-align: left; display: flex; align-items: center; gap: 12px;">
+                    <span style="font-size: 20px;">🗑️</span>
+                    <div>
+                        <p style="font-weight: 500;">Reset All Data</p>
+                        <p style="font-size: 12px; color: #fca5a5;">Clear everything permanently</p>
+                    </div>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" style="position: fixed; top: 16px; left: 16px; right: 16px; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; transform: translateY(-200%); transition: transform 0.3s ease; z-index: 200; display: flex; align-items: center; gap: 12px;">
+        <div id="toastIcon" style="width: 32px; height: 32px; background: rgba(52, 211, 153, 0.2); border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+            <svg width="16" height="16" fill="none" stroke="#34d399" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+        </div>
+        <p id="toastMessage" style="font-size: 14px; font-weight: 500;">Success!</p>
+    </div>
+
+    <script>
+        // Data Storage
+        let transactions = [];
+        let goals = [
+            { id: 1, name: '🏠 Next Property', target: 500000, current: 0, color: 'emerald', type: 'property' },
+            { id: 2, name: '📈 Stock Portfolio', target: 100000, current: 0, color: 'blue', type: 'stocks' },
+            { id: 3, name: '🚨 Emergency Fund', target: 100000, current: 0, color: 'amber', type: 'emergency' }
+        ];
+        let amountType = 'expense';
+        let pendingImports = [];
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            try {
+                loadData();
+                document.getElementById('transDate').valueAsDate = new Date();
+                updateDashboard();
+                
+                // Show app
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('app').classList.add('loaded');
+            } catch(e) {
+                console.error('Init error:', e);
+                alert('Error loading app. Please refresh.');
+            }
+        });
+
+        // Data Management
+        function loadData() {
+            try {
+                const savedTrans = localStorage.getItem('flux_uae_transactions');
+                const savedGoals = localStorage.getItem('flux_uae_goals');
+                if (savedTrans) transactions = JSON.parse(savedTrans);
+                if (savedGoals) goals = JSON.parse(savedGoals);
+            } catch(e) {
+                console.log('No saved data found');
+            }
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem('flux_uae_transactions', JSON.stringify(transactions));
+                localStorage.setItem('flux_uae_goals', JSON.stringify(goals));
+            } catch(e) {
+                showToast('Error saving data', 'error');
+            }
+        }
+
+        // Dashboard Updates
+        function updateDashboard() {
+            updateStats();
+            updateAllocation();
+            updateMiniGoals();
+            updateRecentTransactions();
+        }
+
+        function updateStats() {
+            const salary = transactions.filter(t => t.category === 'Salary Income').reduce((sum, t) => sum + t.amount, 0);
+            const rental = transactions.filter(t => t.category === 'Rental Income').reduce((sum, t) => sum + t.amount, 0);
+            const expenses = transactions.filter(t => t.amount < 0).reduce((sum, t) => sum + Math.abs(t.amount), 0);
+            const balance = salary + rental - expenses;
+            
+            const thirtyDaysAgo = new Date();
+            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+            const monthlyExpenses = transactions
+                .filter(t => new Date(t.date) >= thirtyDaysAgo && t.amount < 0)
+                .reduce((sum, t) => sum + Math.abs(t.amount), 0);
+
+            document.getElementById('totalBalance').textContent = formatCurrency(balance, 0);
+            document.getElementById('monthlySpending').textContent = formatCurrency(monthlyExpenses, 0);
+            document.getElementById('salaryIncome').textContent = formatCurrency(salary, 0);
+            document.getElementById('rentalIncome').textContent = formatCurrency(rental, 0);
+        }
+
+        function updateAllocation() {
+            const salary = transactions.filter(t => t.category === 'Salary Income').reduce((sum, t) => sum + t.amount, 0);
+            const rental = transactions.filter(t => t.category === 'Rental Income').reduce((sum, t) => sum + t.amount, 0);
+            const expenses = transactions.filter(t => t.amount < 0).reduce((sum, t) => sum + Math.abs(t.amount), 0);
+            
+            const salaryRemainder = Math.max(0, salary - expenses);
+            
+            const propertyFromSalary = salaryRemainder * 0.5;
+            const emergencyFromSalary = salaryRemainder * 0.5;
+            const propertyFromRental = rental * 0.8;
+            const stocksFromRental = rental * 0.2;
+            
+            const totalProperty = propertyFromSalary + propertyFromRental;
+            
+            document.getElementById('propertyFundAvailable').textContent = formatCurrency(totalProperty, 0);
+            document.getElementById('stockFundAvailable').textContent = formatCurrency(stocksFromRental, 0);
+            document.getElementById('emergencyFundAvailable').textContent = formatCurrency(emergencyFromSalary, 0);
+            
+            return { property: totalProperty, stocks: stocksFromRental, emergency: emergencyFromSalary };
+        }
+
+        function updateMiniGoals() {
+            const container = document.getElementById('miniGoals');
+            container.innerHTML = goals.map(goal => {
+                const percentage = Math.min((goal.current / goal.target) * 100, 100);
+                const colorMap = { emerald: '#10b981', blue: '#3b82f6', amber: '#f59e0b' };
+                const color = colorMap[goal.color];
+                
+                return `
+                    <div style="background: rgba(30, 41, 59, 0.5); padding: 12px; border-radius: 12px;" onclick="openGoalsModal()">
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
+                            <span style="font-size: 13px; font-weight: 500;">${goal.name}</span>
+                            <span style="font-size: 12px; color: #94a3b8;">${percentage.toFixed(0)}%</span>
+                        </div>
+                        <div style="width: 100%; background: #0f172a; height: 6px; border-radius: 3px; overflow: hidden;">
+                            <div style="width: ${percentage}%; height: 100%; background: ${color}; transition: width 0.3s;"></div>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: #64748b;">
+                            <span>${formatCurrency(goal.current, 0)}</span>
+                            <span>${formatCurrency(goal.target, 0)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateRecentTransactions() {
+            const container = document.getElementById('recentTransactions');
+            const recent = transactions.sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
+            
+            container.innerHTML = recent.map(t => {
+                const isIncome = t.amount > 0;
+                const icon = isIncome ? (t.category === 'Rental Income' ? '🏠' : '💼') : '💸';
+                const color = isIncome ? (t.category === 'Rental Income' ? '#a78bfa' : '#60a5fa') : '#f87171';
+                
+                return `
+                    <div class="transaction-item" onclick="openTransactionsModal()">
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <div style="width: 40px; height: 40px; background: #1e293b; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px;">${icon}</div>
+                            <div>
+                                <p style="font-size: 14px; font-weight: 500;">${t.description}</p>
+                                <p style="font-size: 11px; color: #94a3b8;">${formatDateShort(t.date)} • ${t.category}</p>
+                            </div>
+                        </div>
+                        <span style="font-weight: 600; color: ${color};">${formatCurrency(t.amount)}</span>
+                    </div>
+                `;
+            }).join('') || '<p style="text-align: center; color: #64748b; padding: 20px;">No transactions yet</p>';
+        }
+
+        // Bank Statement Import
+        function showImportOptions() {
+            document.getElementById('importOptionsModal').classList.add('active');
+        }
+
+        function openBankImport() {
+            document.getElementById('importModal').classList.add('active');
+        }
+
+        function detectBankFormat() {
+            const text = document.getElementById('bankStatement').value.trim();
+            if (!text) {
+                showToast('Please paste your statement first', 'error');
+                return;
+            }
+            
+            pendingImports = parseBankStatement(text);
+            showImportPreview();
+        }
+
+        function parseBankStatement(text) {
+            const lines = text.split('\n').filter(line => line.trim());
+            const parsed = [];
+            
+            lines.forEach(line => {
+                // Try multiple formats
+                let match;
+                
+                // Format: Date, Description, Amount (CSV)
+                if (line.includes(',')) {
+                    const parts = line.split(',').map(p => p.trim());
+                    if (parts.length >= 3) {
+                        const date = parseDate(parts[0]);
+                        const desc = parts[1];
+                        const amount = parseFloat(parts[2].replace(/[^0-9.-]/g, ''));
+                        if (date && desc && !isNaN(amount)) {
+                            parsed.push({ date, description: desc, amount, category: autoCategorize(desc) });
+                        }
+                    }
+                }
+                // Format: Date Description Amount (Space separated)
+                else {
+                    // Try to find date pattern DD/MM/YYYY or YYYY-MM-DD
+                    const dateMatch = line.match(/(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}|\d{4}[\/\-\.]\d{1,2}[\/\-\.]\d{1,2})/);
+                    const amountMatch = line.match(/(-?\d+\.?\d*)/);
+                    
+                    if (dateMatch && amountMatch) {
+                        const date = parseDate(dateMatch[1]);
+                        const amount = parseFloat(amountMatch[1]);
+                        const desc = line.replace(dateMatch[1], '').replace(amountMatch[1], '').trim();
+                        
+                        if (date && desc && !isNaN(amount)) {
+                            parsed.push({ date, description: desc, amount, category: autoCategorize(desc) });
+                        }
+                    }
+                }
+            });
+            
+            return parsed;
+        }
+
+        function autoCategorize(description) {
+            const desc = description.toLowerCase();
+            const rules = {
+                'salary': 'Salary Income', 'wage': 'Salary Income', 'transfer': 'Salary Income',
+                'airbnb': 'Rental Income', 'booking': 'Rental Income', 'rental': 'Rental Income',
+                'lulu': 'Food & Dining', 'carrefour': 'Food & Dining', 'spinneys': 'Food & Dining',
+                'restaurant': 'Food & Dining', 'cafe': 'Food & Dining', 'talabat': 'Food & Dining',
+                'careem': 'Transportation', 'uber': 'Transportation', 'taxi': 'Transportation',
+                'metro': 'Transportation', 'nol': 'Transportation', 'petrol': 'Transportation',
+                'amazon': 'Shopping', 'noon': 'Shopping', 'mall': 'Shopping',
+                'netflix': 'Entertainment', 'spotify': 'Entertainment',
+                'du': 'Utilities', 'etisalat': 'Utilities', 'dewa': 'Utilities',
+                'rent': 'Housing', 'mortgage': 'Housing',
+                'gym': 'Health & Fitness', 'pharmacy': 'Health & Fitness', 'clinic': 'Health & Fitness'
+            };
+            
+            for (const [keyword, category] of Object.entries(rules)) {
+                if (desc.includes(keyword)) return category;
+            }
+            return 'Uncategorized';
+        }
+
+        function showImportPreview() {
+            const previewDiv = document.getElementById('importPreview');
+            const listDiv = document.getElementById('previewList');
+            
+            if (pendingImports.length === 0) {
+                showToast('No transactions detected. Check format.', 'error');
+                return;
+            }
+            
+            listDiv.innerHTML = pendingImports.map(t => `
+                <div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #334155; font-size: 12px;">
+                    <div>
+                        <p style="font-weight: 500;">${t.description}</p>
+                        <p style="color: #94a3b8; font-size: 10px;">${t.date} • ${t.category}</p>
+                    </div>
+                    <span style="color: ${t.amount > 0 ? '#34d399' : '#f87171'}; font-weight: 600;">${formatCurrency(t.amount)}</span>
+                </div>
+            `).join('');
+            
+            previewDiv.style.display = 'block';
+            showToast(`Detected ${pendingImports.length} transactions`, 'success');
+        }
+
+        function processBankStatement() {
+            if (pendingImports.length === 0) {
+                detectBankFormat();
+                return;
+            }
+            
+            // Add to transactions
+            pendingImports.forEach(t => {
+                transactions.push({
+                    id: Date.now() + Math.random(),
+                    date: t.date,
+                    description: t.description,
+                    amount: t.amount,
+                    category: t.category
+                });
+            });
+            
+            saveData();
+            updateDashboard();
+            closeModal('importModal');
+            
+            // Clear pending
+            pendingImports = [];
+            document.getElementById('bankStatement').value = '';
+            document.getElementById('importPreview').style.display = 'none';
+            
+            showToast(`Imported ${pendingImports.length} transactions!`, 'success');
+        }
+
+        function loadSampleStatement() {
+            const sample = `15/03/2024, LULU HYPERMARKET DUBAI, -450.00
+15/03/2024, MONTHLY SALARY TRANSFER, 25000.00
+16/03/2024, AIRBNB PAYOUT MARCH, 3200.00
+16/03/2024, DEWA - DUBAI ELECTRICITY, -890.00
+17/03/2024, CAREEM UAE TRIP, -45.00
+18/03/2024, NOON DELIVERY, -320.00
+18/03/2024, ENOC PETROL STATION, -180.00
+20/03/2024, BOOKING.COM PAYOUT, 2800.00
+21/03/2024, CARREFOUR DUBAI, -650.00
+22/03/2024, DU TELECOM BILL, -299.00`;
+            
+            document.getElementById('bankStatement').value = sample;
+            detectBankFormat();
+        }
+
+        // Transaction Management
+        function setAmountType(type) {
+            amountType = type;
+            document.getElementById('btnIncome').style.background = type === 'income' ? '#059669' : '#1e293b';
+            document.getElementById('btnIncome').style.color = type === 'income' ? 'white' : '#94a3b8';
+            document.getElementById('btnExpense').style.background = type === 'expense' ? '#dc2626' : '#1e293b';
+            document.getElementById('btnExpense').style.color = type === 'expense' ? 'white' : '#94a3b8';
+            
+            const select = document.getElementById('transCategory');
+            if (type === 'income') {
+                select.innerHTML = '<option value="Salary Income">💼 Salary Income</option><option value="Rental Income">🏠 Rental Income</option>';
+            } else {
+                select.innerHTML = '<option value="Food & Dining">Food & Dining</option><option value="Transportation">Transportation</option><option value="Shopping">Shopping</option><option value="Entertainment">Entertainment</option><option value="Housing">Housing</option><option value="Utilities">Utilities</option><option value="Health & Fitness">Health & Fitness</option>';
+            }
+        }
+
+        function saveTransaction(e) {
+            e.preventDefault();
+            const amount = parseFloat(document.getElementById('transAmount').value);
+            const desc = document.getElementById('transDesc').value;
+            const category = document.getElementById('transCategory').value;
+            const date = document.getElementById('transDate').value;
+            
+            const finalAmount = amountType === 'expense' ? -Math.abs(amount) : Math.abs(amount);
+            
+            transactions.push({
+                id: Date.now(),
+                date: date,
+                description: desc,
+                amount: finalAmount,
+                category: category
+            });
+            
+            saveData();
+            updateDashboard();
+            closeModal('addModal');
+            e.target.reset();
+            document.getElementById('transDate').valueAsDate = new Date();
+            setAmountType('expense');
+            showToast('Transaction saved!', 'success');
+        }
+
+        function applyAllocation() {
+            const allocation = updateAllocation();
+            
+            goals.forEach(goal => {
+                if (goal.type === 'property' && allocation.property > 0) {
+                    goal.current = Math.min(goal.current + allocation.property, goal.target);
+                } else if (goal.type === 'stocks' && allocation.stocks > 0) {
+                    goal.current = Math.min(goal.current + allocation.stocks, goal.target);
+                } else if (goal.type === 'emergency' && allocation.emergency > 0) {
+                    goal.current = Math.min(goal.current + allocation.emergency, goal.target);
+                }
+            });
+            
+            saveData();
+            updateDashboard();
+            showToast(`Allocated: Property ${formatCurrency(allocation.property, 0)}`, 'success');
+        }
+
+        // Modal Management
+        function openAddModal() {
+            document.getElementById('addModal').classList.add('active');
+            setTimeout(() => document.getElementById('transAmount').focus(), 100);
+        }
+
+        function openTransactionsModal() {
+            renderAllTransactions();
+            document.getElementById('transactionsModal').classList.add('active');
+        }
+
+        function openGoalsModal() {
+            renderDetailedGoals();
+            document.getElementById('goalsModal').classList.add('active');
+        }
+
+        function openSettingsModal() {
+            document.getElementById('settingsModal').classList.add('active');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('active');
+        }
+
+        function renderAllTransactions() {
+            const search = document.getElementById('searchTrans').value.toLowerCase();
+            const filtered = transactions.filter(t => 
+                t.description.toLowerCase().includes(search) || 
+                t.category.toLowerCase().includes(search)
+            ).sort((a, b) => new Date(b.date) - new Date(a.date));
+            
+            const container = document.getElementById('allTransactionsList');
+            container.innerHTML = filtered.map(t => {
+                const isIncome = t.amount > 0;
+                const color = isIncome ? (t.category === 'Rental Income' ? '#a78bfa' : '#60a5fa') : '#f87171';
+                
+                return `
+                    <div class="transaction-item">
+                        <div style="flex: 1;">
+                            <p style="font-weight: 500; font-size: 14px;">${t.description}</p>
+                            <p style="font-size: 11px; color: #94a3b8;">${formatDate(t.date)} • ${t.category}</p>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <span style="font-weight: 600; color: ${color};">${formatCurrency(t.amount)}</span>
+                            <button onclick="deleteTransaction(${t.id})" style="background: none; border: none; color: #64748b; padding: 4px;">
+                                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('') || '<p style="text-align: center; color: #64748b; padding: 20px;">No transactions found</p>';
+        }
+
+        function renderDetailedGoals() {
+            const container = document.getElementById('detailedGoals');
+            container.innerHTML = goals.map(goal => {
+                const percentage = Math.min((goal.current / goal.target) * 100, 100);
+                const colorMap = { emerald: '#10b981', blue: '#3b82f6', amber: '#f59e0b' };
+                const color = colorMap[goal.color];
+                
+                return `
+                    <div style="background: rgba(30, 41, 59, 0.7); padding: 16px; border-radius: 12px; margin-bottom: 12px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                            <h4 style="font-weight: 600;">${goal.name}</h4>
+                            <span style="font-size: 18px; font-weight: bold; color: ${color};">${percentage.toFixed(0)}%</span>
+                        </div>
+                        <p style="font-size: 12px; color: #94a3b8; margin-bottom: 12px;">${formatCurrency(goal.current)} of ${formatCurrency(goal.target)}</p>
+                        <div style="width: 100%; background: #0f172a; height: 8px; border-radius: 4px; overflow: hidden; margin-bottom: 12px;">
+                            <div style="width: ${percentage}%; height: 100%; background: ${color};"></div>
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <input type="number" id="goal-input-${goal.id}" placeholder="Add AED" style="flex: 1; margin-bottom: 0;">
+                            <button onclick="addToGoal(${goal.id})" style="padding: 12px 20px; background: #3b82f6; border: none; border-radius: 8px; color: white; font-weight: 500;">Add</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function addToGoal(id) {
+            const input = document.getElementById(`goal-input-${id}`);
+            const amount = parseFloat(input.value);
+            if (!amount) return;
+            
+            const goal = goals.find(g => g.id === id);
+            if (goal) {
+                goal.current = Math.min(goal.current + amount, goal.target);
+                input.value = '';
+                saveData();
+                renderDetailedGoals();
+                updateMiniGoals();
+                showToast(`Added ${formatCurrency(amount)} to ${goal.name}`, 'success');
+            }
+        }
+
+        function deleteTransaction(id) {
+            if (confirm('Delete this transaction?')) {
+                transactions = transactions.filter(t => t.id !== id);
+                saveData();
+                renderAllTransactions();
+                updateDashboard();
+                showToast('Transaction deleted', 'neutral');
+            }
+        }
+
+        // Utilities
+        function parseDate(dateStr) {
+            const d = new Date(dateStr);
+            if (!isNaN(d.getTime())) return d.toISOString().split('T')[0];
+            
+            const parts = dateStr.split(/[\/\-\.]/);
+            if (parts.length === 3) {
+                let d2 = new Date(`${parts[2]}-${parts[1]}-${parts[0]}`);
+                if (!isNaN(d2.getTime())) return d2.toISOString().split('T')[0];
+                d2 = new Date(`${parts[2]}-${parts[0]}-${parts[1]}`);
+                if (!isNaN(d2.getTime())) return d2.toISOString().split('T')[0];
+            }
+            return null;
+        }
+
+        function formatCurrency(amount, decimals = 2) {
+            return new Intl.NumberFormat('en-AE', {
+                style: 'currency',
+                currency: 'AED',
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
+            }).format(amount).replace('AED', 'AED ');
+        }
+
+        function formatDate(dateStr) {
+            const d = new Date(dateStr);
+            return d.toLocaleDateString('en-AE', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+
+        function formatDateShort(dateStr) {
+            const d = new Date(dateStr);
+            return d.toLocaleDateString('en-AE', { day: 'numeric', month: 'short' });
+        }
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            const msg = document.getElementById('toastMessage');
+            
+            msg.textContent = message;
+            icon.style.background = type === 'error' ? 'rgba(220, 38, 38, 0.2)' : 'rgba(52, 211, 153, 0.2)';
+            icon.innerHTML = type === 'error' 
+                ? '<svg width="16" height="16" fill="none" stroke="#f87171" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>'
+                : '<svg width="16" height="16" fill="none" stroke="#34d399" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>';
+            
+            toast.style.transform = 'translateY(0)';
+            setTimeout(() => {
+                toast.style.transform = 'translateY(-200%)';
+            }, 3000);
+        }
+
+        function exportData() {
+            const data = { transactions, goals, exportDate: new Date().toISOString() };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `flux-uae-backup-${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            showToast('Backup downloaded!', 'success');
+        }
+
+        function importBackup() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json';
+            input.onchange = (e) => {
+                const file = e.target.files[0];
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const data = JSON.parse(event.target.result);
+                        if (data.transactions && data.goals) {
+                            transactions = data.transactions;
+                            goals = data.goals;
+                            saveData();
+                            updateDashboard();
+                            showToast('Data restored!', 'success');
+                        }
+                    } catch(err) {
+                        showToast('Invalid backup file', 'error');
+                    }
+                };
+                reader.readAsText(file);
+            };
+            input.click();
+        }
+
+        function resetAllData() {
+            if (confirm('Delete ALL data permanently?')) {
+                transactions = [];
+                goals = [
+                    { id: 1, name: '🏠 Next Property', target: 500000, current: 0, color: 'emerald', type: 'property' },
+                    { id: 2, name: '📈 Stock Portfolio', target: 100000, current: 0, color: 'blue', type: 'stocks' },
+                    { id: 3, name: '🚨 Emergency Fund', target: 100000, current: 0, color: 'amber', type: 'emergency' }
+                ];
+                saveData();
+                updateDashboard();
+                showToast('All data reset', 'neutral');
+            }
+        }
+
+        // Close modals on outside click
+        document.querySelectorAll('.modal').forEach(modal => {
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) modal.classList.remove('active');
+            });
+        });
+    </script>
+</body>
+</html>
